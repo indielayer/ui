@@ -1,5 +1,11 @@
 # @indielayer/ui
 
+## 2.2.3
+
+### Patch Changes
+
+- fix(link): base color secondary ([`03f3745`](https://github.com/indielayer/ui/commit/03f3745ce48a4da7ccb5b0d732a7eb1d7ee8f694))
+
 ## 2.2.2
 
 ### Patch Changes
