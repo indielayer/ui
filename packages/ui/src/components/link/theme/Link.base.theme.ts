@@ -1,4 +1,5 @@
 import type { LinkTheme } from '../Link.vue'
+import { secondaryCssPalette } from '../../../common/secondaryTokens'
 
 const theme: LinkTheme = {
   classes: {
@@ -6,7 +7,9 @@ const theme: LinkTheme = {
   },
 
   styles: ({ colors, props, css }) => {
-    const color = colors.getPalette(props.color || 'gray')
+    const color = !props.color || props.color === 'secondary'
+      ? secondaryCssPalette
+      : colors.getPalette(props.color)
 
     return css.variables({
       text: props.color ? color[600] : '',
