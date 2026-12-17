@@ -1,5 +1,7 @@
 /// <reference types="vitest" />
-import { resolve } from 'path'
+import { existsSync } from 'node:fs'
+import { readdir, readFile, writeFile } from 'node:fs/promises'
+import { join, resolve } from 'path'
 import { fileURLToPath, URL } from 'node:url'
 import { defineConfig, loadEnv, type PluginOption } from 'vite'
 import vue from '@vitejs/plugin-vue'
@@ -10,6 +12,38 @@ import tailwindcssPostcss from '@tailwindcss/postcss'
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore
 import injectCss from './injectcss'
+
+// A re-export entry is hoisted into the consumer's initial chunk by Rolldown.
+// Copy the compiled SFC module and add the named export the subpath publishes.
+async function writeDatepickerSubpath() {
+  const dir = resolve(__dirname, 'lib/components/datepicker')
+
+  if (!existsSync(resolve(__dirname, 'lib/index.js'))) return
+
+  const script = (await readdir(dir)).find((name) => name.includes('vue_type_script_setup') && name.endsWith('.js'))
+
+  if (!script) throw new Error('datepicker subpath: compiled script module was not emitted')
+
+  const source = await readFile(join(dir, script), 'utf8')
+  const next = source.replace(
+    /export \{ ([A-Za-z0-9_$]+) as default \};?\s*$/,
+    'export { $1 as default, $1 as XDatepicker };\n',
+  )
+
+  if (next === source) throw new Error('datepicker subpath: compiled script has no default export')
+
+  await writeFile(join(dir, 'XDatepicker.js'), next)
+}
+
+function datepickerSubpath() {
+  return {
+    name: 'datepicker-subpath',
+    apply: 'build' as const,
+    async closeBundle() {
+      await writeDatepickerSubpath()
+    },
+  }
+}
 
 // https://vitejs.dev/config/
 export default defineConfig(({ command, mode }) => {
@@ -57,6 +91,7 @@ export default defineConfig(({ command, mode }) => {
     vue(),
     vueJsx(),
     injectCss(),
+    datepickerSubpath(),
   ]
 
   if (isBuild) {

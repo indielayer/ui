@@ -8,6 +8,11 @@ import TextInputDemo from './text-input.vue'
 const title = 'Datepicker'
 const description = 'Date and time picker styled as a wrapper around @vuepic/vue-datepicker. Use it for forms that need calendar or datetime selection with Indielayer look and feel.'
 const components = [XDatepicker]
+const lazyDatepickerSnippet = `import { defineAsyncComponent } from 'vue'
+
+const XDatepicker = defineAsyncComponent(() =>
+  import('@indielayer/ui/datepicker').then((m) => m.XDatepicker),
+)`
 const demos = [{
   name: 'Usage',
   description: 'Basic example with common props.',
@@ -38,5 +43,12 @@ const demos = [{
         rel="noopener noreferrer"
       >@vuepic/vue-datepicker</x-link> documentation.
     </x-alert>
+    <p class="my-4">
+      <code>app.use(UI)</code> registers every component, including the datepicker. To load the calendar on demand, install with <code>createUI</code> and omit <code>XDatepicker</code>, then import <code>@indielayer/ui/datepicker</code> where the screen needs it. Calendar styles still load with the main <code>@indielayer/ui</code> entry.
+    </p>
+    <code-snippet
+      lang="js"
+      :code="lazyDatepickerSnippet"
+    />
   </document-page>
 </template>

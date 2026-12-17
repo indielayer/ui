@@ -35,6 +35,10 @@
       "require": "./lib/index.umd.js",
       "types": "./lib/index.d.ts"
     },
+    "./datepicker": {
+      "types": "./lib/components/datepicker/index.d.ts",
+      "import": "./lib/components/datepicker/XDatepicker.js"
+    },
     "./docs/*": "./docs/*",
     "./nuxt": "./exports/nuxt.mjs",
     "./nuxt.plugin": "./exports/nuxt.plugin.js",
