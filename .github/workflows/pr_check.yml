@@ -44,5 +44,8 @@ jobs:
       - name: Build documentation (vite-ssg)
         run: pnpm run build:docs
 
+      - name: Smoke-check datepicker subpath
+        run: node .scripts/datepicker-subpath-smoke.mjs
+
       - name: Smoke-check prerendered docs
         run: bash .scripts/docs-ssg-smoke.sh

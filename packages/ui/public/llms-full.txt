@@ -170,6 +170,16 @@ import { XButton } from '@indielayer/ui'
 </template>
 ```
 
+`app.use(UI)` registers every component, including `XDatepicker`. To load the calendar on demand, install with `createUI` and omit `XDatepicker`, then import the `@indielayer/ui/datepicker` subpath. Calendar styles still load with the main `@indielayer/ui` entry.
+
+```ts
+import { defineAsyncComponent } from 'vue'
+
+const XDatepicker = defineAsyncComponent(() =>
+  import('@indielayer/ui/datepicker').then((m) => m.XDatepicker),
+)
+```
+
 ---
 
 ## Configuration
