@@ -33,6 +33,10 @@ const labelProps = {
     type: String,
     description: 'Tooltip text shown next to the label via a toggle tip.',
   },
+  labelId: {
+    type: String,
+    description: 'Id of the visible label element, so a control can reference it with aria-labelledby.',
+  },
 }
 
 export type LabelProps = ExtractPublicPropTypes<typeof labelProps>
@@ -90,6 +94,7 @@ const { styles, classes, className } = useTheme('Label', {}, themeProps)
     <component
       :is="tag === 'fieldset' ? 'legend' : 'p'"
       v-if="label"
+      :id="labelId"
       :title="label"
       :class="classes.label"
     >

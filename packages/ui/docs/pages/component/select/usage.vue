@@ -55,6 +55,8 @@ const options2 = ref<SelectOption[]>(genOptions(1000))
       filterable-prefix
       filterable-suffix
       clearable
+      clear-label="Clear selected value"
+      empty-label="No results"
       virtual-list
       :virtual-list-item-height="88"
       :options="options2"

@@ -4,12 +4,14 @@ import type { AlertProps } from './components/alert/Alert.vue'
 import type { ButtonProps } from './components/button/Button.vue'
 import type { CardProps } from './components/card/Card.vue'
 import type { InputProps } from './components/input/Input.vue'
+import type { SelectProps } from './components/select/Select.vue'
 
 type ComponentDefaultsMap = {
   Alert: AlertProps;
   Button: ButtonProps;
   Card: CardProps;
   Input: InputProps;
+  Select: SelectProps;
 }
 
 export type ComponentDefaults = {
