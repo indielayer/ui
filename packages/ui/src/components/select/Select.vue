@@ -26,6 +26,18 @@ const selectProps = {
   native: optionalBooleanProp('Renders a native HTML select instead of the custom popover.'),
   filterable: optionalBooleanProp('Shows a filter input inside the options list.'),
   clearable: optionalBooleanProp('Shows a clear control when a value is selected.'),
+  clearLabel: {
+    type: String,
+    description: 'Accessible name for the clear button. Defaults to "Clear value".',
+  },
+  emptyLabel: {
+    type: String,
+    description: 'Text shown when the options list is empty. Defaults to "No options".',
+  },
+  ariaLabel: {
+    type: String,
+    description: 'Accessible name for the trigger when there is no visible label.',
+  },
   filterPlaceholder: {
     type: String,
     default: 'Filter by...',
@@ -111,7 +123,7 @@ export default {
 </script>
 
 <script setup lang="ts">
-import { computed, inject, ref, watch, type PropType, type ExtractPublicPropTypes, type Ref, type ComputedRef, nextTick, unref, onUnmounted, onMounted } from 'vue'
+import { computed, inject, ref, watch, type PropType, type ExtractPublicPropTypes, type Ref, type ComputedRef, nextTick, unref, onUnmounted, onMounted, useId, useSlots } from 'vue'
 import { useEventListener, useResizeObserver } from '@vueuse/core'
 import { scheduleAnimationFrame } from '../../common/utils'
 import { useColors } from '../../composables/useColors'
@@ -121,7 +133,7 @@ import { useInteractive } from '../../composables/useInteractive'
 import { useTheme, type ThemeComponent } from '../../composables/useTheme'
 import { useVirtualList } from '../../composables/useVirtualList'
 import type { Size } from '../../composables/useCommon'
-import { injectCardKey, injectInputGroupKey } from '../../composables/keys'
+import { injectCardKey, injectInputGroupKey, injectOptionsKey } from '../../composables/keys'
 import { checkIcon, selectIcon, closeIcon } from '../../common/icons'
 import type { InputGroupPosition } from '../../common/inputGroupRadius'
 
@@ -156,8 +168,15 @@ defineSlots<{
 
 const internalMultiple = computed(() => props.multiple || props.multipleCheckbox)
 
+const uid = useId()
+const labelElementId = `${uid}-label`
+const valueElementId = `${uid}-value`
+const listboxId = `${uid}-listbox`
+
 const elRef = ref<HTMLElement | null>(null)
+const boxRef = ref<HTMLElement | null>(null)
 const labelRef = ref<InstanceType<typeof XLabel> | null>(null)
+const slots = useSlots()
 const itemsRef = ref<InstanceType<typeof XMenuItem>[] | null>(null)
 const popoverRef = ref<InstanceType<typeof XPopover> | null>(null)
 const hiddenTagsCounterRef = ref<HTMLElement | null>(null)
@@ -177,6 +196,7 @@ const inputGroup = inject(injectInputGroupKey, {
   groupProps: {},
 })
 const isInsideCard = inject(injectCardKey, false)
+const uiOptions = inject(injectOptionsKey, {})
 const isDisabled = computed(() => props.disabled || props.loading || props.readonly || !!inputGroup.groupProps?.disabled)
 const isClearIconVisible = computed(() => !props.loading && !props.readonly && !props.disabled && props.clearable && !isEmpty(selected.value))
 
@@ -463,7 +483,7 @@ function handleOptionClick(value: string | number) {
     if (!props.native) {
       nextTick(() => {
         validate()
-        labelRef.value?.$el.focus()
+        focusField()
       })
     }
   }
@@ -513,7 +533,41 @@ function fallbackSelectOption(value: string | number | []): SelectOption {
   }
 }
 
-const { focus, blur } = useInteractive(elRef)
+const usesFieldLabelFocus = computed(() => (props.native && !internalMultiple.value) || Boolean(slots.input))
+
+function focus() {
+  if (usesFieldLabelFocus.value) elRef.value?.focus()
+  else boxRef.value?.focus()
+}
+
+function blur() {
+  if (usesFieldLabelFocus.value) elRef.value?.blur()
+  else boxRef.value?.blur()
+}
+
+function focusField() {
+  if (usesFieldLabelFocus.value) labelRef.value?.$el.focus()
+  else boxRef.value?.focus()
+}
+
+function onVisibleLabelClick(event: MouseEvent) {
+  if (usesFieldLabelFocus.value || !computedLabel.value) return
+
+  const target = event.target
+
+  if (!(target instanceof Element)) return
+
+  const labelEl = target.closest('p, legend')
+
+  if (!labelEl || labelEl.id !== labelElementId) return
+
+  const text = labelEl.querySelector(':scope > span')
+
+  if (target !== labelEl && !text?.contains(target)) return
+
+  event.preventDefault()
+  focusField()
+}
 
 const {
   errorInternal,
@@ -531,6 +585,80 @@ const {
 
 const computedSize = computed((): Size => inputGroup.groupProps?.size ?? props.size)
 const computedLabel = computed(() => (hideLabelInternal.value ? undefined : props.label))
+
+function resolveSelectString(value: string | undefined, key: 'clearLabel' | 'emptyLabel' | 'ariaLabel', fallback?: string) {
+  if (value !== undefined) return value
+
+  const configured = uiOptions.defaults?.Select?.[key]
+
+  if (typeof configured === 'string') return configured
+
+  return fallback
+}
+
+const resolvedClearLabel = computed(() => resolveSelectString(props.clearLabel, 'clearLabel', 'Clear value'))
+const resolvedEmptyLabel = computed(() => resolveSelectString(props.emptyLabel, 'emptyLabel', 'No options'))
+const resolvedAriaLabel = computed(() => resolveSelectString(props.ariaLabel, 'ariaLabel'))
+
+const accessibleValue = computed(() => {
+  if (internalMultiple.value) {
+    if (Array.isArray(selected.value) && selected.value.length > 0) {
+      return selected.value.map((value) => getLabel(value)).filter(Boolean).join(', ')
+    }
+
+    return props.placeholder || ''
+  }
+
+  if (!isEmpty(selected.value)) {
+    const label = getLabel(selected.value)
+
+    if (label) return label
+  }
+
+  return props.placeholder || ''
+})
+
+const triggerLabelledBy = computed(() => {
+  const ids = [valueElementId]
+
+  if (computedLabel.value || resolvedAriaLabel.value) ids.unshift(labelElementId)
+
+  return ids.join(' ')
+})
+
+// A custom #input replaces the spans those ids point at, so the listbox cannot use them.
+const listboxLabelledBy = computed(() => {
+  if (slots.input) return computedLabel.value ? labelElementId : undefined
+
+  return triggerLabelledBy.value
+})
+
+const listboxAriaLabel = computed(() => {
+  if (!slots.input || computedLabel.value) return undefined
+
+  return resolvedAriaLabel.value
+})
+
+const activeOptionId = computed(() => {
+  if (!isPopoverOpen.value || typeof selectedIndex.value !== 'number') return undefined
+
+  // Virtual windows unmount the highlighted row on scroll without clearing selectedIndex.
+  const optionMounted = list.value.some((item) => item.index === selectedIndex.value)
+
+  if (!optionMounted) return undefined
+
+  return `${uid}-option-${selectedIndex.value}`
+})
+
+function optionDomId(index: number) {
+  return `${uid}-option-${index}`
+}
+
+function isOptionSelected(value: string | number) {
+  if (internalMultiple.value && Array.isArray(selected.value)) return selected.value.includes(value)
+
+  return selected.value === value
+}
 
 const themeProps = computed(() => ({
   ...props,
@@ -587,7 +715,7 @@ function handleKeyNavigation(e: KeyboardEvent) {
     }
     findSelectableIndex(selectedIndex.value, 'up')
   } else if (e.code === 'Enter' || (e.code === 'Space')) {
-    if (e.code === 'Space' && props.filterable) return
+    if (e.code === 'Space' && props.filterable && e.target !== boxRef.value) return
 
     e.preventDefault()
     e.stopPropagation()
@@ -610,7 +738,7 @@ function handleKeyNavigation(e: KeyboardEvent) {
 
       if (!props.native) {
         nextTick(() => {
-          labelRef.value?.$el.focus()
+          focusField()
         })
       }
     }
@@ -618,7 +746,6 @@ function handleKeyNavigation(e: KeyboardEvent) {
 }
 
 const tagsRef = ref<HTMLElement | null>(null)
-const boxRef = ref<HTMLElement | null>(null)
 const multipleHiddenRef = ref<InstanceType<typeof XPopover> | null>(null)
 const showCountTag = ref(false)
 const hiddenTags = ref(0)
@@ -782,7 +909,7 @@ defineExpose({ focus, blur, reset, validate, setError, filterRef })
 <template>
   <x-label
     ref="labelRef"
-    tabindex="0"
+    :tabindex="usesFieldLabelFocus ? 0 : undefined"
     class="group"
     :style="styles"
     :disabled="isDisabled"
@@ -790,13 +917,15 @@ defineExpose({ focus, blur, reset, validate, setError, filterRef })
     :is-inside-form="isInsideForm"
     :is-inside-input-group="isInsideInputGroup"
     :label="computedLabel"
+    :label-id="computedLabel ? labelElementId : undefined"
     :class="[
       className,
       classes.wrapper,
       fitContent ? '!inline-flex max-w-full' : '',
     ]"
     :tooltip="tooltip"
-    v-on="labelListeners"
+    v-on="usesFieldLabelFocus ? labelListeners : {}"
+    @click="onVisibleLabelClick"
   >
     <div class="relative" :class="{ 'inline-flex max-w-full': fitContent }">
       <div v-if="native && !internalMultiple" :class="classes.box" @click="elRef?.click()">
@@ -827,7 +956,26 @@ defineExpose({ focus, blur, reset, validate, setError, filterRef })
             :disabled="isDisabled"
             :label="getLabel(selected)"
           >
-            <div ref="boxRef" :class="[classes.box]">
+            <div
+              ref="boxRef"
+              :class="[classes.box]"
+              :role="filterable ? 'button' : 'combobox'"
+              :aria-autocomplete="filterable ? undefined : 'none'"
+              tabindex="0"
+              aria-haspopup="listbox"
+              :aria-expanded="isPopoverOpen"
+              :aria-controls="listboxId"
+              :aria-activedescendant="filterable ? undefined : activeOptionId"
+              :aria-disabled="isDisabled || undefined"
+              :aria-labelledby="triggerLabelledBy"
+              v-on="labelListeners"
+            >
+              <span
+                v-if="!computedLabel && resolvedAriaLabel"
+                :id="labelElementId"
+                class="pointer-events-none sr-only"
+              >{{ resolvedAriaLabel }}</span>
+              <span :id="valueElementId" class="pointer-events-none sr-only">{{ accessibleValue }}</span>
               <template v-if="internalMultiple && Array.isArray(selected) && selected.length > 0">
                 <div
                   ref="tagsRef"
@@ -922,6 +1070,13 @@ defineExpose({ focus, blur, reset, validate, setError, filterRef })
                   <x-input
                     ref="filterRef"
                     v-model="filter"
+                    role="combobox"
+                    aria-autocomplete="list"
+                    :aria-expanded="isPopoverOpen"
+                    :aria-controls="listboxId"
+                    :aria-activedescendant="activeOptionId"
+                    :aria-labelledby="computedLabel ? labelElementId : undefined"
+                    :aria-label="!computedLabel ? resolvedAriaLabel : undefined"
                     :placeholder="filterPlaceholder"
                     skip-form-registry
                     data-1p-ignore
@@ -930,11 +1085,25 @@ defineExpose({ focus, blur, reset, validate, setError, filterRef })
                 </div>
               </slot>
               <div v-bind="containerProps" :class="classes.contentBody">
-                <div v-bind="wrapperProps" class="space-y-0.5">
+                <div
+                  v-bind="wrapperProps"
+                  :id="listboxId"
+                  role="listbox"
+                  class="space-y-0.5"
+                  :aria-multiselectable="internalMultiple ? 'true' : undefined"
+                  :aria-labelledby="listboxLabelledBy"
+                  :aria-label="listboxAriaLabel"
+                >
                   <x-menu-item
                     v-for="item in list"
+                    :id="optionDomId(item.index)"
                     :key="item.index"
                     ref="itemsRef"
+                    role="option"
+                    :aria-selected="isOptionSelected(item.data.value)"
+                    :aria-posinset="item.index + 1"
+                    :aria-setsize="internalOptions.length"
+                    :aria-disabled="item.data.disabled || undefined"
                     :data-select-option-index="item.index"
                     :item="item.data"
                     :size="size"
@@ -953,7 +1122,7 @@ defineExpose({ focus, blur, reset, validate, setError, filterRef })
                   </x-menu-item>
                 </div>
                 <div v-if="list.length === 0" class="p-2 text-center text-secondary-400">
-                  No options
+                  {{ resolvedEmptyLabel }}
                 </div>
               </div>
               <slot name="content-footer"></slot>
@@ -1032,7 +1201,7 @@ defineExpose({ focus, blur, reset, validate, setError, filterRef })
       <button
         v-if="isClearIconVisible"
         type="button"
-        aria-label="Clean value"
+        :aria-label="resolvedClearLabel"
         :class="classes.clearButton"
         @click="reset"
       >
